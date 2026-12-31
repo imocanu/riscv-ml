@@ -27,6 +27,7 @@ proc checkRequiredFiles { origin_dir} {
  "[file normalize "$origin_dir/ip_rtl/rocketchip/system-riscv-ml.v"]"\
  "[file normalize "$origin_dir/ip_rtl/rocketchip/rocket.vhdl"]"\
  "[file normalize "$origin_dir/ip_rtl/mig_ddr3/board.prj"]"\
+ "[file normalize "$origin_dir/ip_rtl/bd/riscv_wrapper.v"]"\
  "[file normalize "$origin_dir/constraints/sdc.xdc"]"\
  "[file normalize "$origin_dir/constraints/top.xdc"]"\
  "[file normalize "$origin_dir/constraints/uart.xdc"]"\
@@ -42,7 +43,7 @@ proc checkRequiredFiles { origin_dir} {
   return $status
 }
 # Set the reference directory for source file relative paths (by default the value is script directory path)
-set origin_dir "."
+set origin_dir [file dirname [file normalize [info script]]]
 
 # Use origin directory path location variable, if specified in the tcl shell
 if { [info exists ::origin_dir_loc] } {
@@ -77,9 +78,7 @@ proc print_help {} {
   puts "Name                   Description"
   puts "-------------------------------------------------------------------------"
   puts "\[--origin_dir <path>\]  Determine source file paths wrt this path. Default"
-  puts "                       origin_dir path value is \".\", otherwise, the value"
-  puts "                       that was set with the \"-paths_relative_to\" switch"
-  puts "                       when this script was generated.\n"
+  puts "                       is the directory that holds this script.\n"
   puts "\[--project_name <name>\] Create project with the specified name. Default"
   puts "                       name is the name of the project from where this"
   puts "                       script was generated.\n"
@@ -109,15 +108,18 @@ if { $::argc > 0 } {
 set orig_proj_dir "[file normalize "$origin_dir/riscv-ml"]"
 
 # Check for paths and files needed for project creation
-set validate_required 0
+set validate_required 1
 if { $validate_required } {
   if { [checkRequiredFiles $origin_dir] } {
     puts "Tcl file $script_file is valid. All files required for project creation is accesable. "
   } else {
     puts "Tcl file $script_file is not valid. Not all files required for project creation is accesable. "
-    return
+    return -code error "Missing source files"
   }
 }
+
+# Use as many threads as Vivado allows
+set_param general.maxThreads 32
 
 # Create project
 create_project ${_xil_proj_name_} ./${_xil_proj_name_} -part xc7a100tfgg676-2 -force
@@ -127,7 +129,7 @@ set proj_dir [get_property directory [current_project]]
 
 # Set project properties
 set obj [current_project]
-set_property -name "board_part_repo_paths" -value "[file normalize "$origin_dir/../../../Vivado/Vivado/2021.1/data/boards"]" -objects $obj
+set_property -name "board_part_repo_paths" -value "[file normalize "$origin_dir/../qmtech_board/board"]" -objects $obj
 set_property -name "board_part" -value "qmtech:wukong:part0:1.0" -objects $obj
 set_property -name "classic_soc_boot" -value "0" -objects $obj
 set_property -name "compxlib.activehdl_compiled_library_dir" -value "$proj_dir/${_xil_proj_name_}.cache/compile_simlib/activehdl" -objects $obj
@@ -624,49 +626,49 @@ set_property -name "name" -value "utils_1" -objects $obj
 
 # Adding sources referenced in BDs, if not already added
 if { [get_files mem-reset-control.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/mem-reset-control.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/mem-reset-control.v"]
 }
 if { [get_files axi_sd_fifo.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/axi_sd_fifo.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo.v"]
 }
 if { [get_files axi_sd_fifo_filler.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/axi_sd_fifo_filler.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo_filler.v"]
 }
 if { [get_files sd_defines.h] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/sd_defines.h
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_defines.h"]
 }
 if { [get_files sd_cmd_master.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/sd_cmd_master.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_cmd_master.v"]
 }
 if { [get_files sd_cmd_serial_host.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/sd_cmd_serial_host.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_cmd_serial_host.v"]
 }
 if { [get_files sd_data_master.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/sd_data_master.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_data_master.v"]
 }
 if { [get_files sd_data_serial_host.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/sd_data_serial_host.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_data_serial_host.v"]
 }
 if { [get_files sd_data_xfer_trig.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/sd_data_xfer_trig.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_data_xfer_trig.v"]
 }
 if { [get_files axi_sdc_controller.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/sdc/axi_sdc_controller.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sdc_controller.v"]
 }
 if { [get_files uart.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/uart/uart.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/uart/uart.v"]
 }
 if { [get_files bscan2jtag.vhdl] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/vhdl-wrapper/bscan2jtag.vhdl
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/vhdl-wrapper/bscan2jtag.vhdl"]
 }
 if { [get_files srams.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/rocketchip/srams.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/rocketchip/srams.v"]
 }
 if { [get_files system-riscv-ml.v] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/rocketchip/system-riscv-ml.v
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/rocketchip/system-riscv-ml.v"]
 }
 if { [get_files rocket.vhdl] == "" } {
-  import_files -quiet -fileset sources_1 /home/imocanu/Public/FINAL/riscv-ml/vivado_proj/ip_rtl/rocketchip/rocket.vhdl
+  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/rocketchip/rocket.vhdl"]
 }
 
 
@@ -1184,7 +1186,7 @@ set_property USED_IN_SYNTHESIS "1" [get_files riscv.bd ]
 
 #call make_wrapper to create wrapper files
 if { [get_property IS_LOCKED [ get_files -norecurse riscv.bd] ] == 1  } {
-  import_files -fileset sources_1 [file normalize "${origin_dir}/ip_rtl/bd/riscv-ml.gen/sources_1/bd/riscv/hdl/riscv_wrapper.v" ]
+  import_files -fileset sources_1 [file normalize "${origin_dir}/ip_rtl/bd/riscv_wrapper.v" ]
 } else {
   set wrapper_path [make_wrapper -fileset sources_1 -files [ get_files -norecurse riscv.bd] -top]
   add_files -norecurse -fileset sources_1 $wrapper_path

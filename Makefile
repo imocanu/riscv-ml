@@ -1,135 +1,121 @@
-# --- configuration ---
+# Builds Linux, U-Boot and OpenSBI for the riscv-ml FPGA design.
+#
+#   make check-tools   list missing build tools
+#   make submodules    fetch the pinned linux / u-boot / opensbi sources
+#   make linux         linux/arch/riscv/boot/Image
+#   make bootloader    build/boot.elf (OpenSBI + U-Boot)
+#   make all           linux + bootloader
+#
+# Options:
+#   CROSS_COMPILE_LINUX  toolchain prefix (default: riscv64-linux-gnu-)
+#   ROOTFS=NFS           boot with the root file system at ROOTFS_URL
+#   JTAG_BOOT=1          boot a kernel and initrd already loaded into RAM
+#
+# The default U-Boot setup boots from the SD card made by mk-sd-image.
 
-ifneq (,$(wildcard workspace/config))
-include workspace/config
-endif
+CROSS_COMPILE_LINUX ?= riscv64-linux-gnu-
+ROOTFS ?= SD
+ROOTFS_URL ?= 192.168.0.100:/home/nfsroot/192.168.0.243
+JTAG_BOOT ?= 0
 
-BOARD ?= nexys-video
-CONFIG ?= rocket64b2
-HW_SERVER_ADDR ?= localhost:3121
-JAVA_OPTIONS ?=
+# Must match UUID in mk-sd-image
+ROOTFS_UUID = 68d82fa1-1bb5-435f-a5e3-862176586eec
 
-#include board/$(BOARD)/Makefile.inc
+# GCC 12 and newer want these extensions named; older compilers may not know them
+ISA_EXT = $(shell $(CROSS_COMPILE_LINUX)gcc -march=rv64imac_zicsr_zifencei -mabi=lp64 \
+  -x c -c /dev/null -o /dev/null 2>/dev/null && echo _zicsr_zifencei)
 
-# --- packages and repos ---
+REQUIRED_TOOLS = git gcc bc flex bison dtc python3 \
+  $(CROSS_COMPILE_LINUX)gcc $(CROSS_COMPILE_LINUX)ld
+
+.PHONY: all apt-install check-tools submodules clean \
+	linux linux-patch u-boot u-boot-patch bootloader
+
+all: linux bootloader
+
+# --- tools and sources ---
 
 apt-install:
 	sudo apt update
-	sudo apt upgrade
-	sudo apt install default-jdk device-tree-compiler python curl gawk \
-	 libtinfo5 libmpc-dev gcc gcc-riscv64-linux-gnu gcc-8-riscv64-linux-gnu flex bison
+	sudo apt install git make gcc bc flex bison device-tree-compiler python3 \
+	  libssl-dev gcc-riscv64-linux-gnu libc6-dev-riscv64-cross \
+	  curl dosfstools e2fsprogs fdisk parted rsync
 
-# skip submodules which are not needed and take long time to update
-SKIP_SUBMODULES =
+check-tools:
+	@missing=; for t in $(REQUIRED_TOOLS) ; do \
+	  command -v $$t >/dev/null || missing="$$missing $$t" ; done ; \
+	if [ -n "$$missing" ] ; then \
+	  echo "Missing tools:$$missing. On Debian or Ubuntu run: make apt-install" ; exit 1 ; fi
 
-update-submodules:
-	git $(foreach m,$(SKIP_SUBMODULES),-c submodule.$(m).update=none) submodule update --init --force --recursive
-
-clean-submodules:
-	git submodule foreach --recursive git clean -xfdq
+# Only fetches submodules that are not there yet, so local changes are kept.
+submodules:
+	@for m in linux u-boot opensbi ; do \
+	  if [ ! -e $$m/.git ] ; then git submodule update --init --depth 1 $$m || exit 1 ; fi ; done
 
 clean:
-	git submodule foreach --recursive git clean -xfdq
-	sudo rm -rf debian-riscv64
+	@for m in linux u-boot opensbi ; do \
+	  if [ -e $$m/.git ] ; then $(MAKE) -C $$m ARCH=riscv CROSS_COMPILE=$(CROSS_COMPILE_LINUX) clean ; fi ; done
 
-# --- download gcc, initrd and rootfs from github.com ---
+# Apply patch $(2) in submodule $(1), unless it is already applied
+apply-patch = cd $(1) && { git apply -R --check $(2) 2>/dev/null || git apply $(2) ; }
 
-# workspace/gcc/tools.tar.gz:
-# 	mkdir -p workspace/gcc
-# 	curl --netrc --location --header 'Accept: application/octet-stream' \
-# 	  https://api.github.com/repos/eugene-tarassov/vivado-risc-v/releases/assets/18060315 \
-# 	  -o $@.tmp
-# 	mv $@.tmp $@
+# --- Debian initrd and rootfs, from the vivado-risc-v project ---
 
-# workspace/gcc/riscv: workspace/gcc/tools.tar.gz
-# 	cd workspace/gcc && tar xzf tools.tar.gz
-# 	touch $@
+ASSETS = https://api.github.com/repos/eugene-tarassov/vivado-risc-v/releases/assets
 
-debian-riscv64/initrd:
+debian-riscv64/initrd: ASSET = 59988402
+debian-riscv64/rootfs.tar.gz: ASSET = 59988403
+
+debian-riscv64/initrd debian-riscv64/rootfs.tar.gz:
 	mkdir -p debian-riscv64
-	curl --netrc --location --header 'Accept: application/octet-stream' \
-	  https://api.github.com/repos/eugene-tarassov/vivado-risc-v/releases/assets/59988402 \
-	  -o $@.tmp
+	curl --fail --location --header 'Accept: application/octet-stream' $(ASSETS)/$(ASSET) -o $@.tmp
 	mv $@.tmp $@
 
-debian-riscv64/rootfs.tar.gz:
-	mkdir -p debian-riscv64
-	curl --netrc --location --header 'Accept: application/octet-stream' \
-	  https://api.github.com/repos/eugene-tarassov/vivado-risc-v/releases/assets/59988403 \
-	  -o $@.tmp
-	mv $@.tmp $@
+# --- Linux ---
 
-# --- build Linux kernel ---
+LINUX_MAKE = $(MAKE) -C linux ARCH=riscv CROSS_COMPILE=$(CROSS_COMPILE_LINUX)
 
-.PHONY: linux linux-patch
+linux-patch: check-tools submodules
+	$(call apply-patch,linux,../patches/linux.patch)
+	cp -p patches/fpga-axi-eth.c  linux/drivers/net/ethernet/
+	cp -p patches/fpga-axi-sdc.c  linux/drivers/mmc/host/
+	cp -p patches/fpga-axi-uart.c linux/drivers/tty/serial/
+	cp patches/linux.config linux/.config
 
-linux: linux/arch/riscv/boot/Image
+linux: linux-patch
+	$(LINUX_MAKE) olddefconfig
+	$(LINUX_MAKE) all
 
-CROSS_COMPILE_LINUX = /usr/bin/riscv64-linux-gnu-
+# --- U-Boot ---
 
-linux-patch: patches/linux.patch patches/fpga-axi-sdc.c patches/fpga-axi-eth.c patches/linux.config
-	if [ -s patches/linux.patch ] ; then cd linux && ( git apply -R --check ../patches/linux.patch 2>/dev/null || git apply ../patches/linux.patch ) ; fi
-	cp -p patches/fpga-axi-eth.c  linux/drivers/net/ethernet
-	cp -p patches/fpga-axi-sdc.c  linux/drivers/mmc/host
-	cp -p patches/fpga-axi-uart.c linux/drivers/tty/serial
-	cp -p patches/linux.config linux/.config
+U_BOOT_MAKE = $(MAKE) -C u-boot CROSS_COMPILE=$(CROSS_COMPILE_LINUX)
+U_BOOT_CONFIG = u-boot/configs/riscv_ml_defconfig
 
-linux/arch/riscv/boot/Image: linux-patch
-	make -C linux ARCH=riscv CROSS_COMPILE=$(CROSS_COMPILE_LINUX) oldconfig
-	make -C linux ARCH=riscv CROSS_COMPILE=$(CROSS_COMPILE_LINUX) all
-
-
-# --- build U-Boot ---
-
-ROOTFS ?= SD
-ROOTFS_URL ?= 192.168.0.100:/home/nfsroot/192.168.0.243
-
-.PHONY: u-boot u-boot-patch
-
-u-boot: u-boot/u-boot-nodtb.bin
-
-U_BOOT_SRC = $(wildcard patches/u-boot/*/*) \
-  patches/u-boot/vivado_riscv64_defconfig \
-  patches/u-boot/vivado_riscv64.h \
-  patches/u-boot.patch
-
-u-boot/configs/vivado_riscv64_defconfig: patches/u-boot/vivado_riscv64_defconfig Makefile
-	cp patches/u-boot/vivado_riscv64_defconfig u-boot/configs
+u-boot-patch: check-tools submodules
+	$(call apply-patch,u-boot,../patches/u-boot.patch)
+	mkdir -p u-boot/board/xilinx/riscv_ml
+	cp -p patches/u-boot/riscv_ml/* u-boot/board/xilinx/riscv_ml/
+	cp -p patches/u-boot/riscv_ml.h u-boot/include/configs/
+	cp patches/u-boot/riscv_ml_defconfig $(U_BOOT_CONFIG)
 ifeq ($(ROOTFS),NFS)
-	echo 'CONFIG_USE_BOOTARGS=y' >>u-boot/configs/vivado_riscv64_defconfig
-	echo 'CONFIG_BOOTCOMMAND="booti $${kernel_addr_r} - $${fdt_addr}"' >>u-boot/configs/vivado_riscv64_defconfig
-	echo 'CONFIG_BOOTARGS="root=/dev/nfs rootfstype=nfs rw nfsroot='$(ROOTFS_URL)',nolock,vers=4,tcp ip=dhcp earlycon console=ttyAU0,115200n8 locale.LANG=en_US.UTF-8"' >>u-boot/configs/vivado_riscv64_defconfig
+	echo 'CONFIG_USE_BOOTARGS=y' >>$(U_BOOT_CONFIG)
+	echo 'CONFIG_BOOTCOMMAND="booti $${kernel_addr_r} - $${fdt_addr}"' >>$(U_BOOT_CONFIG)
+	echo 'CONFIG_BOOTARGS="root=/dev/nfs rootfstype=nfs rw nfsroot=$(ROOTFS_URL),nolock,vers=4,tcp ip=dhcp earlycon console=ttyAU0,115200n8 locale.LANG=en_US.UTF-8"' >>$(U_BOOT_CONFIG)
 else ifeq ($(JTAG_BOOT),1)
-	echo 'CONFIG_USE_BOOTARGS=y' >>u-boot/configs/vivado_riscv64_defconfig
-	echo 'CONFIG_BOOTCOMMAND="booti $${kernel_addr_r} $${ramdisk_addr_r} $${fdt_addr}"' >>u-boot/configs/vivado_riscv64_defconfig
-	echo 'CONFIG_BOOTARGS="ro root=UUID=68d82fa1-1bb5-435f-a5e3-862176586eec earlycon initramfs.runsize=24M locale.LANG=en_US.UTF-8"' >>u-boot/configs/vivado_riscv64_defconfig
+	echo 'CONFIG_USE_BOOTARGS=y' >>$(U_BOOT_CONFIG)
+	echo 'CONFIG_BOOTCOMMAND="booti $${kernel_addr_r} $${ramdisk_addr_r} $${fdt_addr}"' >>$(U_BOOT_CONFIG)
+	echo 'CONFIG_BOOTARGS="ro root=UUID=$(ROOTFS_UUID) earlycon initramfs.runsize=24M locale.LANG=en_US.UTF-8"' >>$(U_BOOT_CONFIG)
 endif
 
-u-boot-patch: u-boot/configs/vivado_riscv64_defconfig
-	if [ -s patches/u-boot.patch ] ; then cd u-boot && ( git apply -R --check ../patches/u-boot.patch 2>/dev/null || git apply ../patches/u-boot.patch ) ; fi
-	cp -p -r patches/u-boot/vivado_riscv64 u-boot/board/xilinx
-	cp -p patches/u-boot/vivado_riscv64.h u-boot/include/configs
+u-boot: u-boot-patch
+	$(U_BOOT_MAKE) riscv_ml_defconfig
+	$(U_BOOT_MAKE) KCFLAGS='-O1 -gno-column-info' all
 
-u-boot/u-boot-nodtb.bin: u-boot-patch $(U_BOOT_SRC)
-	make -C u-boot CROSS_COMPILE=$(CROSS_COMPILE_LINUX) BOARD=vivado_riscv64 vivado_riscv64_config
-	make -C u-boot \
-	  BOARD=vivado_riscv64 \
-	  CC=$(CROSS_COMPILE_LINUX)gcc-11 \
-	  CROSS_COMPILE=$(CROSS_COMPILE_LINUX) \
-	  KCFLAGS='-O1 -gno-column-info' \
-	  all
+# --- OpenSBI, with U-Boot as its payload ---
 
-
-# --- build RISC-V Open Source Supervisor Binary Interface (OpenSBI) ---
-
-bootloader: workspace/boot.elf
-
-workspace/boot.elf: opensbi/build/platform/vivado-risc-v/firmware/fw_payload.elf
-	mkdir -p workspace
-	cp $< $@
-
-opensbi/build/platform/vivado-risc-v/firmware/fw_payload.elf: $(wildcard patches/opensbi/*) u-boot/u-boot-nodtb.bin
-	mkdir -p opensbi/platform/vivado-risc-v
-	cp -p patches/opensbi/* opensbi/platform/vivado-risc-v
-	make -C opensbi CROSS_COMPILE=$(CROSS_COMPILE_LINUX) PLATFORM=vivado-risc-v \
-	 FW_PAYLOAD_PATH=`realpath u-boot/u-boot-nodtb.bin`
+bootloader: u-boot
+	mkdir -p opensbi/platform/riscv-ml build
+	cp -p patches/opensbi/* opensbi/platform/riscv-ml/
+	$(MAKE) -C opensbi CROSS_COMPILE=$(CROSS_COMPILE_LINUX) PLATFORM=riscv-ml \
+	  PLATFORM_RISCV_ISA=rv64imafdc$(ISA_EXT) FW_PAYLOAD_PATH=$(CURDIR)/u-boot/u-boot-nodtb.bin
+	cp opensbi/build/platform/riscv-ml/firmware/fw_payload.elf build/boot.elf

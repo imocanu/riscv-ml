@@ -19,9 +19,12 @@ Github project for `NVDLA` : https://github.com/nvdla
 
 
 ## Content
-* `gen_linux_img` - steps to build Linux for RocketChip  
+* `Makefile`, `build_image.sh` - build Linux, U-Boot and OpenSBI  
+* `mk-sd-image`, `mk-sd-card` - create the SD card  
+* `patches` - drivers, configuration and patches for Linux, U-Boot and OpenSBI  
+* `gen_linux_img` - older build scripts, now calling the `Makefile`  
 * `img` - diagrams  
-* `ip-cores` - ip cores teste with RocketChip  
+* `old_ip` - older AXI4 and DDR ip cores, not used by the project  
 * `nvdla` - rtl for NVIDIA Deep Learning Accelerator ( `NOT` connected to RocketChip )   
 * `qmtech_board` - Vivado board configuration
 * `vivado_proj` - RocketChip project ( constraints & ip cores )
@@ -36,7 +39,9 @@ Github project for `NVDLA` : https://github.com/nvdla
   * `clk ` - 50 MHz  
 
 ## SOFTWARE
-* `EDA` - Vivado/Vitis
+* `EDA` - Vivado 2021.1 or 2022.1
+* `OS` - Debian or Ubuntu
+* Build tools: run `make apt-install` (needs `make` and `sudo`), then `make check-tools`
 
 ## IP CORES
 * `axi4-uart`  - AXI4 UART
@@ -44,13 +49,32 @@ Github project for `NVDLA` : https://github.com/nvdla
 * `ddr3` - AXI4 Xilinx MIG  /  from Github project [DDR](https://github.com/buttercutter/DDR/blob/main/README.md)
 
 ## BUILD Linux
-* README in folder `gen_linux_img`
-  * Follow steps from github project [fpga-rocket-chip](https://github.com/cnrv/fpga-rocket-chip)
-  * Append content of `DTS` file ( vivado_proj/bootrom.dts ) from step [1.3 Preparing the project ](https://github.com/cnrv/fpga-rocket-chip#13-preparing-the-project) 
 
+```
+git clone https://github.com/imocanu/riscv-ml
+cd riscv-ml
+make apt-install
+./build_image.sh
+```
+
+The first run downloads the pinned sources as git submodules: Linux 5.17.9,
+U-Boot 2022.01-rc4 and OpenSBI 1.0. Later runs do not reset them, but they copy the
+files from `patches` again, so make lasting changes there.
+
+| Result | Content |
+|-|-|
+| `linux/arch/riscv/boot/Image` | Linux kernel |
+| `build/boot.elf` | OpenSBI and U-Boot |
+
+Options:
+* `JOBS=8 ./build_image.sh` - limit the number of parallel jobs
+* `./build_image.sh JTAG_BOOT=1` - boot a kernel and initrd already loaded into RAM
+* `./build_image.sh ROOTFS=NFS ROOTFS_URL=<server>:<path>` - use a root file system over NFS
+
+`workspace/boot.elf` is a prebuilt boot loader from July 2022. The build does not use
+or change it.
 
 ## BUILD Vivado Project
-* Add wukong target to Vivado 
 * Project contains following components :
   * RocketChip cpu
   * DDR controller
@@ -61,6 +85,8 @@ Github project for `NVDLA` : https://github.com/nvdla
 * Generate project
   * cd <path>/vivado_proj
   * vivado -mode batch -source riscv-ml.tcl
+  * The Wukong board files are taken from `qmtech_board`
+  * This replaces the folder `vivado_proj/riscv-ml`, so save your changes there first
 
 * Check memory address :
 
@@ -70,16 +96,19 @@ Github project for `NVDLA` : https://github.com/nvdla
 | IO/SPI | 0x44A0_0000 |
 | IO/UART | 0x6001_0000 | 
 | IO/SDC | 0x6000_0000 |
-| DDR/mig_7 | 0x8000_0000 - 0xFFFF_FFFF | 
+| DDR/mig_7 | 0x8000_0000 - 0x8FFF_FFFF (256 MB) | 
 
 * Block Design :
 ![bd](img/riscv-ml.png)
-* Top design is `riscv-wrapper.v`
-* Generate bistream
+* Top design is `riscv_wrapper.v`
+* Generate bitstream
 ![bd](img/result.png)
 
 ## RUN Linux
-* Check folder `gen_linux_img`to build Linux and create sdcard
+* Put a USB card reader with the SD card in the PC and run `./mk-sd-card`
+  * It builds what is missing, downloads a Debian root file system and creates the image
+  * It shows each USB disk and asks before writing. Everything on that disk is lost
+  * To create only the image file, run `./mk-sd-image`
 * Boot log :
 
 ![boot_log](img/boot.png)

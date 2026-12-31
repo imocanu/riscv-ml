@@ -29,24 +29,15 @@ while getopts r:s:b:p:i: name ; do
   esac
 done
 
-# if [ ! -d linux/kernel ] ; then
-#   make update-submodules
-# fi
-
-KERNEL_VER=$(cd linux && git describe --exact-match --abbrev=0)
-
 # --- Retrive Debian disk image ---
 
 make debian-riscv64/initrd debian-riscv64/rootfs.tar.gz
 
-# --- Build BBL and Linux ---
+# --- Build the boot loader and Linux (quick when nothing changed) ---
 
-if [ ! -f workspace/boot.elf ] ; then
-  make bootloader
-fi
-if [ ! -f linux/arch/riscv/boot/Image ] ; then
-  make linux
-fi
+./build_image.sh
+
+KERNEL_VER=v$(make -s --no-print-directory -C linux kernelversion)
 
 # --- build SD card image ---
 
@@ -63,7 +54,7 @@ done
 
 rm -f $SD_IMG
 dd if=/dev/zero of=$SD_IMG bs=1M count=$SD_SIZE
-sudo losetup -f $SD_IMG
+sudo losetup -fP $SD_IMG
 
 SD_LOOP=$(
 losetup -a | grep `pwd`/ | while IFS=':' read -ra LINE ; do
@@ -116,7 +107,7 @@ pushd debian-riscv64/boot
   sudo cp ../extlinux.conf extlinux
   sudo cp ../initrd extlinux/initrd-$KERNEL_VER.img
   sudo cp ../../linux/arch/riscv/boot/Image extlinux/image-$KERNEL_VER
-  sudo cp ../../workspace/boot.elf boot.elf
+  sudo cp ../../build/boot.elf boot.elf
 popd
 
 sudo chown root:root debian-riscv64/rootfs

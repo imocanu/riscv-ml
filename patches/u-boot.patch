@@ -1,5 +1,5 @@
 diff --git a/arch/riscv/Kconfig b/arch/riscv/Kconfig
-index ba29e70acf..f029e7573a 100644
+index ba29e70a..f07a572c 100644
 --- a/arch/riscv/Kconfig
 +++ b/arch/riscv/Kconfig
 @@ -24,6 +24,9 @@ config TARGET_SIFIVE_UNMATCHED
@@ -20,3 +20,24 @@ index ba29e70acf..f029e7573a 100644
  source "board/sifive/unleashed/Kconfig"
  source "board/sifive/unmatched/Kconfig"
  source "board/openpiton/riscv64/Kconfig"
+diff --git a/arch/riscv/Makefile b/arch/riscv/Makefile
+index 0b80eb8d..7dccc401 100644
+--- a/arch/riscv/Makefile
++++ b/arch/riscv/Makefile
+@@ -24,7 +24,15 @@ ifeq ($(CONFIG_CMODEL_MEDANY),y)
+ 	CMODEL = medany
+ endif
+ 
+-ARCH_FLAGS = -march=$(ARCH_BASE)$(ARCH_A)$(ARCH_C) -mabi=$(ABI) \
++RISCV_MARCH = $(ARCH_BASE)$(ARCH_A)$(ARCH_C)
++
++# Newer toolchains moved the CSR and fence.i instructions out of the base ISA
++# into the Zicsr and Zifencei extensions, which must then be named.
++ifeq ($(call cc-option-yn,-mabi=$(ABI) -march=$(RISCV_MARCH)_zicsr_zifencei),y)
++	RISCV_MARCH := $(RISCV_MARCH)_zicsr_zifencei
++endif
++
++ARCH_FLAGS = -march=$(RISCV_MARCH) -mabi=$(ABI) \
+ 	     -mcmodel=$(CMODEL)
+ 
+ PLATFORM_CPPFLAGS	+= $(ARCH_FLAGS)
