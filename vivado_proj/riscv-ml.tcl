@@ -1077,11 +1077,14 @@ proc create_hier_cell_DDR { parentCell nameHier } {
    }
   
   # Create instance: clk_wiz_0, and set properties
+  # CLKOUT1 is the CPU clock. It must stay at 50 MHz: the RocketChip timer ticks
+  # every 100 CPU clocks and its boot ROM tells Linux that this is 500 kHz.
+  # Another frequency makes Linux time run fast or slow, unless RocketChip is
+  # generated again for it.
   set clk_wiz_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:clk_wiz:6.0 clk_wiz_0 ]
   set_property -dict [ list \
-   CONFIG.CLKOUT1_JITTER {170.644} \
    CONFIG.CLKOUT1_PHASE_ERROR {164.985} \
-   CONFIG.CLKOUT1_REQUESTED_OUT_FREQ {80.0} \
+   CONFIG.CLKOUT1_REQUESTED_OUT_FREQ {50.0} \
    CONFIG.CLKOUT1_USED {true} \
    CONFIG.CLKOUT2_JITTER {142.107} \
    CONFIG.CLKOUT2_PHASE_ERROR {164.985} \
@@ -1102,7 +1105,7 @@ proc create_hier_cell_DDR { parentCell nameHier } {
    CONFIG.CLKOUT5_USED {false} \
    CONFIG.CLK_IN1_BOARD_INTERFACE {sys_clock} \
    CONFIG.MMCM_CLKFBOUT_MULT_F {20.000} \
-   CONFIG.MMCM_CLKOUT0_DIVIDE_F {12.500} \
+   CONFIG.MMCM_CLKOUT0_DIVIDE_F {20.000} \
    CONFIG.MMCM_CLKOUT1_DIVIDE {5} \
    CONFIG.MMCM_CLKOUT2_DIVIDE {10} \
    CONFIG.MMCM_CLKOUT3_DIVIDE {6} \
