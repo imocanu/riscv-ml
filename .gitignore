@@ -1,2 +1,14 @@
+# Linux, boot loader and SD card builds
 /build/
 /debian-riscv64/
+
+# Vivado output
+*.jou
+*.log
+.Xil/
+/vivado_proj/*/*.cache/
+/vivado_proj/*/*.gen/
+/vivado_proj/*/*.hw/
+/vivado_proj/*/*.ip_user_files/
+/vivado_proj/*/*.runs/
+/vivado_proj/*/*.sim/

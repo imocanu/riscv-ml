@@ -28,6 +28,7 @@ Github project for `NVDLA` : https://github.com/nvdla
 * `nvdla` - rtl for NVIDIA Deep Learning Accelerator ( `NOT` connected to RocketChip )   
 * `qmtech_board` - Vivado board configuration
 * `vivado_proj` - RocketChip project ( constraints & ip cores )
+* `tests` - check of the Vivado script that runs without Vivado
 
 
 ## HARDWARE
@@ -88,8 +89,9 @@ or change it.
   * The Wukong board files are taken from `qmtech_board`
   * This replaces the folder `vivado_proj/riscv-ml`, so save your changes there first
   * The saved project in that folder still uses an 80 MHz CPU clock, and the unused copy
-    `ip_rtl/bd/riscv.bd` uses 70 MHz. Generate the project
-    again instead of opening them
+    `ip_rtl/bd/riscv.bd` uses 70 MHz. Generate the project again instead of using them
+  * The saved project also differs from the script: it has the extra reset block
+    `rst_sys_clock_50M` and sets up the DDR controller from `board.prj`
 
 * CPU clock is 50 MHz
   * The RocketChip timer ticks every 100 CPU clocks, and the boot ROM tells Linux it runs at 500 kHz
@@ -125,3 +127,9 @@ or change it.
 * Project is NOT tested or connected to RocketChip
 * linux driver - https://github.com/caihuoq/nvdla
 * rtl - folder `nvdla`
+
+## LICENSE
+The project is under the Apache License 2.0 ( `LICENSE` ), except for parts from other projects:
+* `nvdla` - NVDLA Open Hardware License ( `nvdla/LICENSE` )
+* `vivado_proj/ip_rtl/sdc` - LGPL 2.1 ( `license.txt` in that folder )
+* Other files that name their own license, such as the Linux drivers in `patches`
