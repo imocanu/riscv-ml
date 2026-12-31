@@ -87,6 +87,14 @@ or change it.
   * vivado -mode batch -source riscv-ml.tcl
   * The Wukong board files are taken from `qmtech_board`
   * This replaces the folder `vivado_proj/riscv-ml`, so save your changes there first
+  * The saved project in that folder still uses an 80 MHz CPU clock, and the unused copy
+    `ip_rtl/bd/riscv.bd` uses 70 MHz. Generate the project
+    again instead of opening them
+
+* CPU clock is 50 MHz
+  * The RocketChip timer ticks every 100 CPU clocks, and the boot ROM tells Linux it runs at 500 kHz
+  * With another clock, Linux time runs fast or slow. To change it, generate RocketChip again
+    for the new frequency, then set `CLKOUT1` in `riscv-ml.tcl`
 
 * Check memory address :
 
