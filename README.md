@@ -90,8 +90,9 @@ or change it.
   * This replaces the folder `vivado_proj/riscv-ml`, so save your changes there first
   * The saved project in that folder still uses an 80 MHz CPU clock, and the unused copy
     `ip_rtl/bd/riscv.bd` uses 70 MHz. Generate the project again instead of using them
-  * The saved project also differs from the script: it has the extra reset block
-    `rst_sys_clock_50M` and sets up the DDR controller from `board.prj`
+  * The saved project is an unfinished edit: its DDR controller is not connected to the CPU
+    or to the memory pins, so Linux cannot run on it. The script has the same blocks and
+    connections as the build from June 2022
 
 * CPU clock is 50 MHz
   * The RocketChip timer ticks every 100 CPU clocks, and the boot ROM tells Linux it runs at 500 kHz
