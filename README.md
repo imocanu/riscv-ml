@@ -40,7 +40,7 @@ Github project for `NVDLA` : https://github.com/nvdla
   * `clk ` - 50 MHz  
 
 ## SOFTWARE
-* `EDA` - Vivado 2021.1 or 2022.1
+* `EDA` - Vivado. The project script was tested with 2026.1 and written for 2021.1
 * `OS` - Debian or Ubuntu
 * Build tools: run `make apt-install` (needs `make` and `sudo`), then `make check-tools`
 
