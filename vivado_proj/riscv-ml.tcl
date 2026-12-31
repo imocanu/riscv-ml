@@ -962,8 +962,16 @@ proc create_hier_cell_DDR { parentCell nameHier } {
   
   # Create instance: mig_7series_0, and set properties
   set mig_7series_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:mig_7series:4.2 mig_7series_0 ]
+  # Use board.prj from this repository. The Wukong board file sets the reset of
+  # the memory controller to active low, but mem_reset_control drives it active
+  # high, so the controller would stay in reset.
+  set mig_folder [get_property IP_DIR [get_ips [get_property CONFIG.Component_Name $mig_7series_0]]]
+  file copy -force $::origin_dir/ip_rtl/mig_ddr3/board.prj $mig_folder/board.prj
   set_property -dict [ list \
-   CONFIG.BOARD_MIG_PARAM {ddr3_sdram} \
+   CONFIG.BOARD_MIG_PARAM {Custom} \
+   CONFIG.MIG_DONT_TOUCH_PARAM {Custom} \
+   CONFIG.RESET_BOARD_INTERFACE {Custom} \
+   CONFIG.XML_INPUT_FILE {board.prj} \
  ] $mig_7series_0
 
   # Create interface connections
