@@ -1,0 +1,31 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y shellcheck tcl
+      - run: shellcheck -S error -e SC2045 *.sh gen_linux_img/*.sh mk-sd-card mk-sd-image
+      - run: tclsh tests/check_vivado_project.tcl
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux, bootloader]
+    steps:
+      - uses: actions/checkout@v4
+      - run: yes | make apt-install
+      - run: make submodules
+      - run: make -j"$(nproc)" ${{ matrix.target }}

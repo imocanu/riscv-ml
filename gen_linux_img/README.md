@@ -15,5 +15,7 @@ The scripts in this folder only call the top-level `Makefile`:
 the device tree from that boot ROM, so changing this file has no effect until
 RocketChip is generated again.
 
-The patches in use are in [`../patches`](../patches). The `patches` and `opensbi`
-folders here are older copies that the build does not use.
+`device_tree.dts` is an older device tree for a two-core system with Ethernet. The
+build does not use it.
+
+The patches are in [`../patches`](../patches).
