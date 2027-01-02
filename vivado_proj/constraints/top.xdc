@@ -10,7 +10,7 @@ set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
 #set_property CFGBVS VCCO [current_design]
 
 ## Clock Signal
-set_property -dict {PACKAGE_PIN F22 IOSTANDARD LVCMOS33} [get_ports sys_clock]
+set_property -dict {PACKAGE_PIN M21 IOSTANDARD LVCMOS33} [get_ports sys_clock]
 #set_property CLOCK_DEDICATED_ROUTE BACKBONE [get_nets -of_objects [get_ports sys_clock]]
 #create_clock -period 20.000 -name sys_clk_pin [get_ports sys_clock]
 
@@ -31,8 +31,6 @@ set_property CONFIG_VOLTAGE 3.3 [current_design]
 # Clock constraints
 ################################################################################
 #create_clock -name sys_clock -period 20.0 [get_ports sys_clock]
-#set_property -dict {LOC G4  IOSTANDARD LVCMOS25} [get_ports jtag_tdt]
-set_property -dict {PACKAGE_PIN V17 IOSTANDARD LVCMOS33} [get_ports jtag_tdt]
 
 #### ROCKETCHIP
 
@@ -56,8 +54,6 @@ set_max_delay -from $sdio_clock -to [get_ports sdio_reset] -datapath_only 100.0
 set_min_delay -from $sdio_clock -to [get_ports sdio_reset] 0.0
 set_max_delay -from [get_ports sdio_cd] -to $sdio_clock -datapath_only 100.0
 set_min_delay -from [get_ports sdio_cd] -to $sdio_clock 0.0
-set_max_delay -from [get_ports sdio_wp] -to $sdio_clock -datapath_only 100.0
-set_min_delay -from [get_ports sdio_wp] -to $sdio_clock 0.0
 set_max_delay -from $main_clock -through [get_pins -hier SD/async_resetn] -datapath_only 10.0
 set_max_delay -from $sdio_clock -through [get_pins -hier SD/interrupt] -datapath_only 10.0
 
