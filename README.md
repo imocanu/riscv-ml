@@ -28,7 +28,7 @@ Github project for `NVDLA` : https://github.com/nvdla
 * `nvdla` - rtl for NVIDIA Deep Learning Accelerator ( `NOT` connected to RocketChip )   
 * `qmtech_board` - Vivado board configuration
 * `vivado_proj` - RocketChip project ( constraints & ip cores )
-* `tests` - check of the Vivado script that runs without Vivado
+* `tests` - check of the Vivado script, and a simulation of the SD card controller (needs `iverilog`). Both run without Vivado
 
 
 ## HARDWARE

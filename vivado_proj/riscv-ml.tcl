@@ -12,14 +12,11 @@ proc checkRequiredFiles { origin_dir} {
   set status true
   set files [list \
  "[file normalize "$origin_dir/ip_rtl/mem-reset-control.v"]"\
- "[file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo.v"]"\
- "[file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo_filler.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_defines.h"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_cmd_master.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_cmd_serial_host.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_data_master.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_data_serial_host.v"]"\
- "[file normalize "$origin_dir/ip_rtl/sdc/sd_data_xfer_trig.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/axi_sdc_controller.v"]"\
  "[file normalize "$origin_dir/ip_rtl/uart/uart.v"]"\
  "[file normalize "$origin_dir/ip_rtl/vhdl-wrapper/bscan2jtag.vhdl"]"\
@@ -208,14 +205,11 @@ if {[string equal [get_filesets -quiet sources_1] ""]} {
 set obj [get_filesets sources_1]
 set files [list \
  [file normalize "${origin_dir}/ip_rtl/mem-reset-control.v"] \
- [file normalize "${origin_dir}/ip_rtl/sdc/axi_sd_fifo.v"] \
- [file normalize "${origin_dir}/ip_rtl/sdc/axi_sd_fifo_filler.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_defines.h"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_cmd_master.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_cmd_serial_host.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_data_master.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_data_serial_host.v"] \
- [file normalize "${origin_dir}/ip_rtl/sdc/sd_data_xfer_trig.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/axi_sdc_controller.v"] \
  [file normalize "${origin_dir}/ip_rtl/uart/uart.v"] \
  [file normalize "${origin_dir}/ip_rtl/vhdl-wrapper/bscan2jtag.vhdl"] \
@@ -228,32 +222,6 @@ add_files -norecurse -fileset $obj $files
 
 # Set 'sources_1' fileset file properties for remote files
 set file "$origin_dir/ip_rtl/mem-reset-control.v"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
-set_property -name "file_type" -value "Verilog" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation simulation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_simulation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-set file "$origin_dir/ip_rtl/sdc/axi_sd_fifo.v"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
-set_property -name "file_type" -value "Verilog" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation simulation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_simulation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-set file "$origin_dir/ip_rtl/sdc/axi_sd_fifo_filler.v"
 set file [file normalize $file]
 set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "file_type" -value "Verilog" -objects $file_obj
@@ -318,19 +286,6 @@ set_property -name "used_in_simulation" -value "1" -objects $file_obj
 set_property -name "used_in_synthesis" -value "1" -objects $file_obj
 
 set file "$origin_dir/ip_rtl/sdc/sd_data_serial_host.v"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
-set_property -name "file_type" -value "Verilog" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation simulation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_simulation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-set file "$origin_dir/ip_rtl/sdc/sd_data_xfer_trig.v"
 set file [file normalize $file]
 set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "file_type" -value "Verilog" -objects $file_obj
@@ -627,12 +582,6 @@ set_property -name "name" -value "utils_1" -objects $obj
 if { [get_files mem-reset-control.v] == "" } {
   import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/mem-reset-control.v"]
 }
-if { [get_files axi_sd_fifo.v] == "" } {
-  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo.v"]
-}
-if { [get_files axi_sd_fifo_filler.v] == "" } {
-  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo_filler.v"]
-}
 if { [get_files sd_defines.h] == "" } {
   import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_defines.h"]
 }
@@ -647,9 +596,6 @@ if { [get_files sd_data_master.v] == "" } {
 }
 if { [get_files sd_data_serial_host.v] == "" } {
   import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_data_serial_host.v"]
-}
-if { [get_files sd_data_xfer_trig.v] == "" } {
-  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_data_xfer_trig.v"]
 }
 if { [get_files axi_sdc_controller.v] == "" } {
   import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sdc_controller.v"]

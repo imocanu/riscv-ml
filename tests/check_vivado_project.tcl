@@ -44,8 +44,8 @@ set paths [lsort -unique $paths]
 foreach path $paths {
   if {![file exists $path]} { puts "FAIL: missing $path"; set failed 1 }
 }
-if {[llength $paths] < 20} {
-  puts "FAIL: only [llength $paths] paths seen, expected at least 20"
+if {[llength $paths] < 19} {
+  puts "FAIL: only [llength $paths] paths seen, expected at least 19"
   set failed 1
 }
 if {$cpu_clock != 50} {
