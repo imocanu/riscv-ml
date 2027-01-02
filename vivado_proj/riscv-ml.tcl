@@ -131,7 +131,6 @@ set proj_dir [get_property directory [current_project]]
 set obj [current_project]
 set_property -name "board_part_repo_paths" -value "[file normalize "$origin_dir/../qmtech_board/board"]" -objects $obj
 set_property -name "board_part" -value "qmtech:wukong:part0:1.0" -objects $obj
-set_property -name "classic_soc_boot" -value "0" -objects $obj
 set_property -name "compxlib.activehdl_compiled_library_dir" -value "$proj_dir/${_xil_proj_name_}.cache/compile_simlib/activehdl" -objects $obj
 set_property -name "compxlib.funcsim" -value "1" -objects $obj
 set_property -name "compxlib.ies_compiled_library_dir" -value "$proj_dir/${_xil_proj_name_}.cache/compile_simlib/ies" -objects $obj
@@ -1185,7 +1184,6 @@ set_property EXCLUDE_DEBUG_LOGIC "0" [get_files riscv.bd ]
 set_property GENERATE_SYNTH_CHECKPOINT "1" [get_files riscv.bd ] 
 set_property IS_ENABLED "1" [get_files riscv.bd ] 
 set_property IS_GLOBAL_INCLUDE "0" [get_files riscv.bd ] 
-set_property LIBRARY "xil_defaultlib" [get_files riscv.bd ] 
 set_property PATH_MODE "RelativeFirst" [get_files riscv.bd ] 
 set_property PFM_NAME "" [get_files riscv.bd ] 
 set_property REGISTERED_WITH_MANAGER "1" [get_files riscv.bd ] 
