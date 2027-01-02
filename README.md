@@ -28,16 +28,31 @@ Github project for `NVDLA` : https://github.com/nvdla
 * `nvdla` - rtl for NVIDIA Deep Learning Accelerator ( `NOT` connected to RocketChip )   
 * `qmtech_board` - Vivado board configuration
 * `vivado_proj` - RocketChip project ( constraints & ip cores )
-* `tests` - check of the Vivado script that runs without Vivado
+* `tests` - check of the Vivado script, and a simulation of the SD card controller (needs `iverilog`). Both run without Vivado
 
 
 ## HARDWARE
-* `board` [Qmtech Wukong](https://www.aliexpress.com/item/4000170042795.html?pdp_ext_f=%7B%22sku_id%22:%2210000000580064636%22,%22ship_from%22:%22%22%7D&gps-id=pcStoreJustForYou&scm=1007.23125.137358.0&scm_id=1007.23125.137358.0&scm-url=1007.23125.137358.0&pvid=4f6ae3d5-2b2c-43c7-8916-4ec125e11283&spm=a2g0o.store_pc_home.smartJustForYou_482569341.3) :
+Two setups are supported. The Wukong is the default.
+
+* `board` [Qmtech Wukong](https://github.com/DavidJRichards/QMTECH_XC7A100T_Wukong_Board) :
   * `fpga` - XILINX XC7A100T ( 101,440 LC )
   * `ddr3` - MICRON MT41K128M16JT-125:K, 256M
   * `spi ` - S25FL128L,16M
   * `eth ` - RealTek RTL8211EG
   * `clk ` - 50 MHz  
+* `board` [ZYJZGW XC7K325T Starter Kit](https://github.com/ChinaQMTECH/ZYJZGW_Kintex-7_XC7K325T_Starter_Kit),
+  core board on the daughter board of the kit ( not tested on hardware ) :
+  * `fpga` - XILINX XC7K325T ( 326,080 LC )
+  * `ddr3` - MICRON MT41K128M16JT-125:K, 256M
+  * `spi ` - S25FL256L, 32M
+  * `sd  ` - microSD slot `J5` on the daughter board, used to boot Linux
+  * `uart` - Pmod `J13` : pin 4 is the FPGA output, pin 10 the FPGA input, pin 5 ground. Use a 3.3 V USB to UART adapter
+  * `clk ` - 50 MHz
+
+  Keep jumper `J3` on the daughter board closed: it supplies 1.8 V to FPGA banks 12, 13, 32 and 33.
+
+**Warning:** core board header `U4` must never get 3.3 V, it can damage the FPGA. So do not use the
+[daughter board with RP2040](https://github.com/ChinaQMTECH/DB_FPGA_with_RP2040) with this core board.
 
 ## SOFTWARE
 * `EDA` - Vivado. The project script was tested with 2026.1 and written for 2021.1
@@ -86,8 +101,10 @@ or change it.
 * Generate project
   * cd <path>/vivado_proj
   * vivado -mode batch -source riscv-ml.tcl
+  * For the XC7K325T board: vivado -mode batch -source riscv-ml.tcl -tclargs --board zyjzgw-xc7k325t
+    creates the project in `vivado_proj/riscv-ml-xc7k325t`
   * The Wukong board files are taken from `qmtech_board`
-  * This replaces the folder `vivado_proj/riscv-ml`, so save your changes there first
+  * Without `--board`, this replaces the folder `vivado_proj/riscv-ml`, so save your changes there first
   * The saved project in that folder still uses an 80 MHz CPU clock, and the unused copy
     `ip_rtl/bd/riscv.bd` uses 70 MHz. Generate the project again instead of using them
   * The saved project is an unfinished edit: its DDR controller is not connected to the CPU

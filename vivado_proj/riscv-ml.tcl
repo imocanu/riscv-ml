@@ -9,30 +9,27 @@
 
 # Check file required for this script exists
 proc checkRequiredFiles { origin_dir} {
+  global board
   set status true
   set files [list \
  "[file normalize "$origin_dir/ip_rtl/mem-reset-control.v"]"\
- "[file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo.v"]"\
- "[file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo_filler.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_defines.h"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_cmd_master.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_cmd_serial_host.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_data_master.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/sd_data_serial_host.v"]"\
- "[file normalize "$origin_dir/ip_rtl/sdc/sd_data_xfer_trig.v"]"\
  "[file normalize "$origin_dir/ip_rtl/sdc/axi_sdc_controller.v"]"\
  "[file normalize "$origin_dir/ip_rtl/uart/uart.v"]"\
  "[file normalize "$origin_dir/ip_rtl/vhdl-wrapper/bscan2jtag.vhdl"]"\
  "[file normalize "$origin_dir/ip_rtl/rocketchip/srams.v"]"\
  "[file normalize "$origin_dir/ip_rtl/rocketchip/system-riscv-ml.v"]"\
  "[file normalize "$origin_dir/ip_rtl/rocketchip/rocket.vhdl"]"\
- "[file normalize "$origin_dir/ip_rtl/mig_ddr3/board.prj"]"\
  "[file normalize "$origin_dir/ip_rtl/bd/riscv_wrapper.v"]"\
- "[file normalize "$origin_dir/constraints/sdc.xdc"]"\
- "[file normalize "$origin_dir/constraints/top.xdc"]"\
- "[file normalize "$origin_dir/constraints/uart.xdc"]"\
-  "[file normalize "$origin_dir/constraints/ddr.xdc"]"\
   ]
+  lappend files [file normalize "$origin_dir/ip_rtl/mig_ddr3/[dict get $board mig_setup]"]
+  foreach name [dict get $board constraints] {
+    lappend files [file normalize "$origin_dir/constraints/$name"]
+  }
   foreach ifile $files {
     if { ![file isfile $ifile] } {
       puts " Could not find remote file $ifile "
@@ -50,8 +47,31 @@ if { [info exists ::origin_dir_loc] } {
   set origin_dir $::origin_dir_loc
 }
 
-# Set the project name
-set _xil_proj_name_ "riscv-ml"
+# Supported boards, chosen with --board. The first one is the default.
+#   sdio_extras   the SD slot has card detect and reset signals
+#   mem_clock     input clock of the DDR3 controller in MHz, as in mig_setup
+set boards {
+  wukong {
+    project      riscv-ml
+    part         xc7a100tfgg676-2
+    board_part   qmtech:wukong:part0:1.0
+    constraints  {top.xdc wukong.xdc sdc.xdc uart.xdc ddr.xdc}
+    mig_setup    board.prj
+    mem_clock    166.66667
+    sdio_extras  1
+  }
+  zyjzgw-xc7k325t {
+    project      riscv-ml-xc7k325t
+    part         xc7k325tffg676-1
+    board_part   ""
+    constraints  {top.xdc zyjzgw-xc7k325t.xdc}
+    mig_setup    zyjzgw-xc7k325t.prj
+    mem_clock    166.66667
+    sdio_extras  0
+  }
+}
+set board_name [lindex $boards 0]
+set _xil_proj_name_ ""
 
 # Use project name variable, if specified in the tcl shell
 if { [info exists ::user_project_name] } {
@@ -73,6 +93,7 @@ proc print_help {} {
   puts "$script_file"
   puts "$script_file -tclargs \[--origin_dir <path>\]"
   puts "$script_file -tclargs \[--project_name <name>\]"
+  puts "$script_file -tclargs \[--board <name>\]"
   puts "$script_file -tclargs \[--help\]\n"
   puts "Usage:"
   puts "Name                   Description"
@@ -82,6 +103,8 @@ proc print_help {} {
   puts "\[--project_name <name>\] Create project with the specified name. Default"
   puts "                       name is the name of the project from where this"
   puts "                       script was generated.\n"
+  puts "\[--board <name>\]       Board to build for: [join [dict keys $::boards] {, }]."
+  puts "                       Default is [lindex $::boards 0].\n"
   puts "\[--help\]               Print help information for this script"
   puts "-------------------------------------------------------------------------\n"
   exit 0
@@ -93,6 +116,7 @@ if { $::argc > 0 } {
     switch -regexp -- $option {
       "--origin_dir"   { incr i; set origin_dir [lindex $::argv $i] }
       "--project_name" { incr i; set _xil_proj_name_ [lindex $::argv $i] }
+      "--board"        { incr i; set board_name [lindex $::argv $i] }
       "--help"         { print_help }
       default {
         if { [regexp {^-} $option] } {
@@ -103,6 +127,12 @@ if { $::argc > 0 } {
     }
   }
 }
+
+if { ![dict exists $boards $board_name] } {
+  return -code error "Unknown board '$board_name', use one of: [join [dict keys $boards] {, }]"
+}
+set board [dict get $boards $board_name]
+if { $_xil_proj_name_ eq "" } { set _xil_proj_name_ [dict get $board project] }
 
 # Set the directory path for the original project from where this script was exported
 set orig_proj_dir "[file normalize "$origin_dir/riscv-ml"]"
@@ -122,15 +152,18 @@ if { $validate_required } {
 set_param general.maxThreads 32
 
 # Create project
-create_project ${_xil_proj_name_} ./${_xil_proj_name_} -part xc7a100tfgg676-2 -force
+create_project ${_xil_proj_name_} ./${_xil_proj_name_} -part [dict get $board part] -force
 
 # Set the directory path for the new project
 set proj_dir [get_property directory [current_project]]
 
 # Set project properties
 set obj [current_project]
-set_property -name "board_part_repo_paths" -value "[file normalize "$origin_dir/../qmtech_board/board"]" -objects $obj
-set_property -name "board_part" -value "qmtech:wukong:part0:1.0" -objects $obj
+if { [dict get $board board_part] ne "" } {
+  set_property -name "board_part_repo_paths" -value "[file normalize "$origin_dir/../qmtech_board/board"]" -objects $obj
+  set_property -name "board_part" -value [dict get $board board_part] -objects $obj
+  set_property -name "platform.board_id" -value "wukong" -objects $obj
+}
 set_property -name "compxlib.activehdl_compiled_library_dir" -value "$proj_dir/${_xil_proj_name_}.cache/compile_simlib/activehdl" -objects $obj
 set_property -name "compxlib.funcsim" -value "1" -objects $obj
 set_property -name "compxlib.ies_compiled_library_dir" -value "$proj_dir/${_xil_proj_name_}.cache/compile_simlib/ies" -objects $obj
@@ -151,7 +184,6 @@ set_property -name "ip_interface_inference_priority" -value "" -objects $obj
 set_property -name "ip_output_repo" -value "$proj_dir/${_xil_proj_name_}.cache/ip" -objects $obj
 set_property -name "legacy_ip_repo_paths" -value "" -objects $obj
 set_property -name "mem.enable_memory_map_generation" -value "1" -objects $obj
-set_property -name "platform.board_id" -value "wukong" -objects $obj
 set_property -name "platform.default_output_type" -value "undefined" -objects $obj
 set_property -name "platform.design_intent.datacenter" -value "undefined" -objects $obj
 set_property -name "platform.design_intent.embedded" -value "undefined" -objects $obj
@@ -208,52 +240,23 @@ if {[string equal [get_filesets -quiet sources_1] ""]} {
 set obj [get_filesets sources_1]
 set files [list \
  [file normalize "${origin_dir}/ip_rtl/mem-reset-control.v"] \
- [file normalize "${origin_dir}/ip_rtl/sdc/axi_sd_fifo.v"] \
- [file normalize "${origin_dir}/ip_rtl/sdc/axi_sd_fifo_filler.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_defines.h"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_cmd_master.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_cmd_serial_host.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_data_master.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/sd_data_serial_host.v"] \
- [file normalize "${origin_dir}/ip_rtl/sdc/sd_data_xfer_trig.v"] \
  [file normalize "${origin_dir}/ip_rtl/sdc/axi_sdc_controller.v"] \
  [file normalize "${origin_dir}/ip_rtl/uart/uart.v"] \
  [file normalize "${origin_dir}/ip_rtl/vhdl-wrapper/bscan2jtag.vhdl"] \
  [file normalize "${origin_dir}/ip_rtl/rocketchip/srams.v"] \
  [file normalize "${origin_dir}/ip_rtl/rocketchip/system-riscv-ml.v"] \
  [file normalize "${origin_dir}/ip_rtl/rocketchip/rocket.vhdl"] \
- [file normalize "${origin_dir}/ip_rtl/mig_ddr3/board.prj"] \
+ [file normalize "${origin_dir}/ip_rtl/mig_ddr3/[dict get $board mig_setup]"] \
 ]
 add_files -norecurse -fileset $obj $files
 
 # Set 'sources_1' fileset file properties for remote files
 set file "$origin_dir/ip_rtl/mem-reset-control.v"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
-set_property -name "file_type" -value "Verilog" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation simulation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_simulation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-set file "$origin_dir/ip_rtl/sdc/axi_sd_fifo.v"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
-set_property -name "file_type" -value "Verilog" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation simulation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_simulation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-set file "$origin_dir/ip_rtl/sdc/axi_sd_fifo_filler.v"
 set file [file normalize $file]
 set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "file_type" -value "Verilog" -objects $file_obj
@@ -318,19 +321,6 @@ set_property -name "used_in_simulation" -value "1" -objects $file_obj
 set_property -name "used_in_synthesis" -value "1" -objects $file_obj
 
 set file "$origin_dir/ip_rtl/sdc/sd_data_serial_host.v"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
-set_property -name "file_type" -value "Verilog" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation simulation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_simulation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-set file "$origin_dir/ip_rtl/sdc/sd_data_xfer_trig.v"
 set file [file normalize $file]
 set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "file_type" -value "Verilog" -objects $file_obj
@@ -419,7 +409,7 @@ set_property -name "used_in" -value "synthesis simulation" -objects $file_obj
 set_property -name "used_in_simulation" -value "1" -objects $file_obj
 set_property -name "used_in_synthesis" -value "1" -objects $file_obj
 
-set file "$origin_dir/ip_rtl/mig_ddr3/board.prj"
+set file "$origin_dir/ip_rtl/mig_ddr3/[dict get $board mig_setup]"
 set file [file normalize $file]
 set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "is_enabled" -value "1" -objects $file_obj
@@ -461,77 +451,25 @@ if {[string equal [get_filesets -quiet constrs_1] ""]} {
 # Set 'constrs_1' fileset object
 set obj [get_filesets constrs_1]
 
-# Add/Import constrs file and set constrs file properties
-set file "[file normalize "$origin_dir/constraints/top.xdc"]"
-set file_added [add_files -norecurse -fileset $obj [list $file]]
-set file "$origin_dir/constraints/top.xdc"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets constrs_1] [list "*$file"]]
-set_property -name "file_type" -value "XDC" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "processing_order" -value "NORMAL" -objects $file_obj
-set_property -name "scoped_to_cells" -value "" -objects $file_obj
-set_property -name "scoped_to_ref" -value "" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-# Add/Import constrs file and set constrs file properties
-set file "[file normalize "$origin_dir/constraints/sdc.xdc"]"
-set file_added [add_files -norecurse -fileset $obj [list $file]]
-set file "$origin_dir/constraints/sdc.xdc"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets constrs_1] [list "*$file"]]
-set_property -name "file_type" -value "XDC" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "processing_order" -value "NORMAL" -objects $file_obj
-set_property -name "scoped_to_cells" -value "" -objects $file_obj
-set_property -name "scoped_to_ref" -value "" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-# Add/Import constrs file and set constrs file properties
-set file "[file normalize "$origin_dir/constraints/uart.xdc"]"
-set file_added [add_files -norecurse -fileset $obj [list $file]]
-set file "$origin_dir/constraints/uart.xdc"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets constrs_1] [list "*$file"]]
-set_property -name "file_type" -value "XDC" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "processing_order" -value "NORMAL" -objects $file_obj
-set_property -name "scoped_to_cells" -value "" -objects $file_obj
-set_property -name "scoped_to_ref" -value "" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
-
-# Add/Import constrs file and set constrs file properties
-set file "[file normalize "$origin_dir/constraints/ddr.xdc"]"
-set file_added [add_files -norecurse -fileset $obj [list $file]]
-set file "$origin_dir/constraints/ddr.xdc"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets constrs_1] [list "*$file"]]
-set_property -name "file_type" -value "XDC" -objects $file_obj
-set_property -name "is_enabled" -value "1" -objects $file_obj
-set_property -name "is_global_include" -value "0" -objects $file_obj
-set_property -name "library" -value "xil_defaultlib" -objects $file_obj
-set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
-set_property -name "processing_order" -value "NORMAL" -objects $file_obj
-set_property -name "scoped_to_cells" -value "" -objects $file_obj
-set_property -name "scoped_to_ref" -value "" -objects $file_obj
-set_property -name "used_in" -value "synthesis implementation" -objects $file_obj
-set_property -name "used_in_implementation" -value "1" -objects $file_obj
-set_property -name "used_in_synthesis" -value "1" -objects $file_obj
+foreach name [dict get $board constraints] {
+  # Add/Import constrs file and set constrs file properties
+  set file "[file normalize "$origin_dir/constraints/$name"]"
+  set file_added [add_files -norecurse -fileset $obj [list $file]]
+  set file "$origin_dir/constraints/$name"
+  set file [file normalize $file]
+  set file_obj [get_files -of_objects [get_filesets constrs_1] [list "*$file"]]
+  set_property -name "file_type" -value "XDC" -objects $file_obj
+  set_property -name "is_enabled" -value "1" -objects $file_obj
+  set_property -name "is_global_include" -value "0" -objects $file_obj
+  set_property -name "library" -value "xil_defaultlib" -objects $file_obj
+  set_property -name "path_mode" -value "RelativeFirst" -objects $file_obj
+  set_property -name "processing_order" -value "NORMAL" -objects $file_obj
+  set_property -name "scoped_to_cells" -value "" -objects $file_obj
+  set_property -name "scoped_to_ref" -value "" -objects $file_obj
+  set_property -name "used_in" -value "synthesis implementation" -objects $file_obj
+  set_property -name "used_in_implementation" -value "1" -objects $file_obj
+  set_property -name "used_in_synthesis" -value "1" -objects $file_obj
+}
 
 # Set 'constrs_1' fileset properties
 set obj [get_filesets constrs_1]
@@ -627,12 +565,6 @@ set_property -name "name" -value "utils_1" -objects $obj
 if { [get_files mem-reset-control.v] == "" } {
   import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/mem-reset-control.v"]
 }
-if { [get_files axi_sd_fifo.v] == "" } {
-  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo.v"]
-}
-if { [get_files axi_sd_fifo_filler.v] == "" } {
-  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sd_fifo_filler.v"]
-}
 if { [get_files sd_defines.h] == "" } {
   import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_defines.h"]
 }
@@ -647,9 +579,6 @@ if { [get_files sd_data_master.v] == "" } {
 }
 if { [get_files sd_data_serial_host.v] == "" } {
   import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_data_serial_host.v"]
-}
-if { [get_files sd_data_xfer_trig.v] == "" } {
-  import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/sd_data_xfer_trig.v"]
 }
 if { [get_files axi_sdc_controller.v] == "" } {
   import_files -quiet -fileset sources_1 [file normalize "$origin_dir/ip_rtl/sdc/axi_sdc_controller.v"]
@@ -700,6 +629,7 @@ proc cr_bd_riscv { parentCell } {
   xilinx.com:ip:mig_7series:4.2\
   xilinx.com:ip:axi_quad_spi:3.2\
   xilinx.com:ip:xlconcat:2.1\
+  xilinx.com:ip:xlconstant:1.1\
   "
 
    set list_ips_missing ""
@@ -836,10 +766,19 @@ proc create_hier_cell_IO { parentCell nameHier } {
   
   # Create instance: axi_quad_spi_0, and set properties
   set axi_quad_spi_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_quad_spi:3.2 axi_quad_spi_0 ]
-  set_property -dict [ list \
-   CONFIG.QSPI_BOARD_INTERFACE {qspi_flash} \
-   CONFIG.USE_BOARD_FLOW {true} \
- ] $axi_quad_spi_0
+  if { [dict get $::board board_part] ne "" } {
+    set_property -dict [ list \
+     CONFIG.QSPI_BOARD_INTERFACE {qspi_flash} \
+     CONFIG.USE_BOARD_FLOW {true} \
+   ] $axi_quad_spi_0
+  } else {
+    # Quad mode, Spansion flash, clock through the FPGA configuration pin
+    set_property -dict [ list \
+     CONFIG.C_SPI_MEMORY {3} \
+     CONFIG.C_SPI_MODE {2} \
+     CONFIG.C_USE_STARTUP {1} \
+   ] $axi_quad_spi_0
+  }
 
   # Create instance: io_axi_m, and set properties
   set io_axi_m [ create_bd_cell -type ip -vlnv xilinx.com:ip:smartconnect:1.0 io_axi_m ]
@@ -961,16 +900,17 @@ proc create_hier_cell_DDR { parentCell nameHier } {
   
   # Create instance: mig_7series_0, and set properties
   set mig_7series_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:mig_7series:4.2 mig_7series_0 ]
-  # Use board.prj from this repository. The Wukong board file sets the reset of
+  # Use the setup file from this repository. The Wukong board file sets the reset of
   # the memory controller to active low, but mem_reset_control drives it active
   # high, so the controller would stay in reset.
   set mig_folder [get_property IP_DIR [get_ips [get_property CONFIG.Component_Name $mig_7series_0]]]
-  file copy -force $::origin_dir/ip_rtl/mig_ddr3/board.prj $mig_folder/board.prj
+  set mig_setup [dict get $::board mig_setup]
+  file copy -force $::origin_dir/ip_rtl/mig_ddr3/$mig_setup $mig_folder/$mig_setup
   set_property -dict [ list \
    CONFIG.BOARD_MIG_PARAM {Custom} \
    CONFIG.MIG_DONT_TOUCH_PARAM {Custom} \
    CONFIG.RESET_BOARD_INTERFACE {Custom} \
-   CONFIG.XML_INPUT_FILE {board.prj} \
+   CONFIG.XML_INPUT_FILE $mig_setup \
  ] $mig_7series_0
 
   # Create interface connections
@@ -1035,11 +975,13 @@ proc create_hier_cell_DDR { parentCell nameHier } {
   set_property -dict [ list \
    CONFIG.POLARITY {ACTIVE_LOW} \
  ] $reset
-  set sdio_cd [ create_bd_port -dir I sdio_cd ]
+  if { [dict get $::board sdio_extras] } {
+    set sdio_cd [ create_bd_port -dir I sdio_cd ]
+    set sdio_reset [ create_bd_port -dir O -type rst sdio_reset ]
+  }
   set sdio_clk [ create_bd_port -dir O sdio_clk ]
   set sdio_cmd [ create_bd_port -dir IO sdio_cmd ]
   set sdio_dat [ create_bd_port -dir IO -from 3 -to 0 sdio_dat ]
-  set sdio_reset [ create_bd_port -dir O -type rst sdio_reset ]
   set sys_clock [ create_bd_port -dir I -type clk -freq_hz 50000000 sys_clock ]
   set_property -dict [ list \
    CONFIG.PHASE {0.0} \
@@ -1089,7 +1031,14 @@ proc create_hier_cell_DDR { parentCell nameHier } {
   # Another frequency makes Linux time run fast or slow, unless RocketChip is
   # generated again for it.
   set clk_wiz_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:clk_wiz:6.0 clk_wiz_0 ]
-  set_property -dict [ list \
+  if { [dict get $::board board_part] ne "" } {
+    set clock_source [ list CONFIG.CLK_IN1_BOARD_INTERFACE {sys_clock} CONFIG.USE_BOARD_FLOW {true} ]
+  } else {
+    set clock_source [ list CONFIG.PRIM_IN_FREQ {50.000} ]
+  }
+  # 1000 MHz from the PLL divided down to the DDR3 controller's input clock
+  set mem_clock [dict get $::board mem_clock]
+  set_property -dict [ concat $clock_source [ list \
    CONFIG.CLKOUT1_PHASE_ERROR {164.985} \
    CONFIG.CLKOUT1_REQUESTED_OUT_FREQ {50.0} \
    CONFIG.CLKOUT1_USED {true} \
@@ -1103,28 +1052,26 @@ proc create_hier_cell_DDR { parentCell nameHier } {
    CONFIG.CLKOUT3_USED {true} \
    CONFIG.CLKOUT4_JITTER {146.458} \
    CONFIG.CLKOUT4_PHASE_ERROR {164.985} \
-   CONFIG.CLKOUT4_REQUESTED_OUT_FREQ {166.66667} \
+   CONFIG.CLKOUT4_REQUESTED_OUT_FREQ $mem_clock \
    CONFIG.CLKOUT4_USED {true} \
    CONFIG.CLKOUT5_JITTER {125.247} \
    CONFIG.CLKOUT5_PHASE_ERROR {98.575} \
    CONFIG.CLKOUT5_REQUESTED_OUT_FREQ {125.000} \
    CONFIG.CLKOUT5_REQUESTED_PHASE {90.000} \
    CONFIG.CLKOUT5_USED {false} \
-   CONFIG.CLK_IN1_BOARD_INTERFACE {sys_clock} \
    CONFIG.MMCM_CLKFBOUT_MULT_F {20.000} \
    CONFIG.MMCM_CLKOUT0_DIVIDE_F {20.000} \
    CONFIG.MMCM_CLKOUT1_DIVIDE {5} \
    CONFIG.MMCM_CLKOUT2_DIVIDE {10} \
-   CONFIG.MMCM_CLKOUT3_DIVIDE {6} \
+   CONFIG.MMCM_CLKOUT3_DIVIDE [expr { round(1000.0 / $mem_clock) }] \
    CONFIG.MMCM_CLKOUT4_DIVIDE {1} \
    CONFIG.MMCM_CLKOUT4_PHASE {90.000} \
    CONFIG.MMCM_DIVCLK_DIVIDE {1} \
    CONFIG.NUM_OUT_CLKS {4} \
    CONFIG.PRIM_SOURCE {Single_ended_clock_capable_pin} \
-   CONFIG.USE_BOARD_FLOW {true} \
    CONFIG.USE_PHASE_ALIGNMENT {true} \
    CONFIG.USE_RESET {false} \
- ] $clk_wiz_0
+ ] ] $clk_wiz_0
 
   # Create instance: util_vector_logic_0, and set properties
   set util_vector_logic_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:util_vector_logic:2.0 util_vector_logic_0 ]
@@ -1148,11 +1095,18 @@ proc create_hier_cell_DDR { parentCell nameHier } {
   connect_bd_net -net AXI_reset [get_bd_pins DDR/axi_reset] [get_bd_pins IO/axi_reset] [get_bd_pins RocketChip/aresetn]
   connect_bd_net -net DDR_mem_ok [get_bd_pins DDR/mem_ok] [get_bd_pins RocketChip/mem_ok]
   connect_bd_net -net IO_interrupts [get_bd_pins IO/interrupts] [get_bd_pins RocketChip/interrupts]
-  connect_bd_net -net IO_sdio_cd [get_bd_ports sdio_cd] [get_bd_pins IO/sdio_cd]
+  if { [dict get $::board sdio_extras] } {
+    connect_bd_net -net IO_sdio_cd [get_bd_ports sdio_cd] [get_bd_pins IO/sdio_cd]
+    connect_bd_net -net IO_sdio_reset [get_bd_ports sdio_reset] [get_bd_pins IO/sdio_reset]
+  } else {
+    # No card detect signal: always report a card (active low)
+    set sdio_cd_low [ create_bd_cell -type ip -vlnv xilinx.com:ip:xlconstant:1.1 sdio_cd_low ]
+    set_property CONFIG.CONST_VAL {0} $sdio_cd_low
+    connect_bd_net -net IO_sdio_cd [get_bd_pins sdio_cd_low/dout] [get_bd_pins IO/sdio_cd]
+  }
   connect_bd_net -net IO_sdio_clk [get_bd_ports sdio_clk] [get_bd_pins IO/sdio_clk]
   connect_bd_net -net IO_sdio_cmd [get_bd_ports sdio_cmd] [get_bd_pins IO/sdio_cmd]
   connect_bd_net -net IO_sdio_dat [get_bd_ports sdio_dat] [get_bd_pins IO/sdio_dat]
-  connect_bd_net -net IO_sdio_reset [get_bd_ports sdio_reset] [get_bd_pins IO/sdio_reset]
   connect_bd_net -net IO_uart_rxd [get_bd_ports usb_uart_rxd] [get_bd_pins IO/uart_rxd]
   connect_bd_net -net IO_uart_txd [get_bd_ports usb_uart_txd] [get_bd_pins IO/uart_txd]
   connect_bd_net -net clk_ref_200_1 [get_bd_pins DDR/clk_ref_200] [get_bd_pins DDR/clock_200Mhz] [get_bd_pins clk_wiz_0/clk_out2]
@@ -1210,7 +1164,7 @@ catch {
 
 # Create 'synth_1' run (if not found)
 if {[string equal [get_runs -quiet synth_1] ""]} {
-    create_run -name synth_1 -part xc7a100tfgg676-2 -flow {Vivado Synthesis 2021} -strategy "Vivado Synthesis Defaults" -report_strategy {No Reports} -constrset constrs_1
+    create_run -name synth_1 -part [dict get $board part] -flow {Vivado Synthesis 2021} -strategy "Vivado Synthesis Defaults" -report_strategy {No Reports} -constrset constrs_1
 } else {
   set_property strategy "Vivado Synthesis Defaults" [get_runs synth_1]
   set_property flow "Vivado Synthesis 2021" [get_runs synth_1]
@@ -1281,7 +1235,7 @@ current_run -synthesis [get_runs synth_1]
 
 # Create 'impl_1' run (if not found)
 if {[string equal [get_runs -quiet impl_1] ""]} {
-    create_run -name impl_1 -part xc7a100tfgg676-2 -flow {Vivado Implementation 2021} -strategy "Vivado Implementation Defaults" -report_strategy {No Reports} -constrset constrs_1 -parent_run synth_1
+    create_run -name impl_1 -part [dict get $board part] -flow {Vivado Implementation 2021} -strategy "Vivado Implementation Defaults" -report_strategy {No Reports} -constrset constrs_1 -parent_run synth_1
 } else {
   set_property strategy "Vivado Implementation Defaults" [get_runs impl_1]
   set_property flow "Vivado Implementation 2021" [get_runs impl_1]
