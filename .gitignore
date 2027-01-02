@@ -12,3 +12,6 @@
 /vivado_proj/*/*.ip_user_files/
 /vivado_proj/*/*.runs/
 /vivado_proj/*/*.sim/
+
+# Project for the second board
+/vivado_proj/riscv-ml-xc7k325t/
